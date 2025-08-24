@@ -1,0 +1,463 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Mobile Card Carousel – Boogaloo Heading</title>
+
+<!-- Boogaloo font -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Boogaloo&display=swap" rel="stylesheet">
+
+<style>
+  :root{
+    --bg: #f4f6fb;
+    --text: #0f172a;
+    --muted: #64748b;
+
+    /* Purple theme */
+    --accent: #7c3aed;
+    --ball-light: #efe7ff;
+    --ball-mid:   #a78bfa;
+    --ball-dark:  #4c1d95;
+
+    /* Sizing */
+    --card-w: min(86vw, 360px);
+    --img-h: calc(var(--card-w) * 10 / 16); /* 16:10 image */
+    --panel-open: 210px;                     /* height revealed when active */
+    --h-closed: var(--img-h);
+    --h-open: calc(var(--img-h) + var(--panel-open));
+    --radius: 16px;
+    --shift: calc(var(--card-w) * 0.78);     /* spacing of side cards */
+
+    /* Move the whole section a bit higher than center */
+    --hero-lift: 6svh; /* tweak this (e.g., 3svh or 8svh) */
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; overflow-x: hidden; }
+  body{
+    margin: 0;
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial;
+    color: var(--text);
+    background: var(--bg);
+    display: grid;
+    place-items: center;  /* center the section on the page */
+    padding: 16px 0 22px;
+  }
+
+  .wrap{
+    width: 100%;
+    max-width: 520px;
+    transform: translateY(calc(-1 * var(--hero-lift))); /* lift a little up */
+  }
+
+  /* Boogaloo heading, centered */
+  .title{
+    font-family: "Boogaloo", system-ui, sans-serif;
+    text-align: center;
+    font-weight: 400;
+    font-size: clamp(32px, 9vw, 52px);
+    line-height: 1.05;
+    letter-spacing: .2px;
+    margin: 0 16px 12px;
+    color: #2d1f5b;
+  }
+
+  /* Stage equals expanded card height; no horizontal scroll */
+  .stage{
+    position: relative;
+    width: 100%;
+    height: var(--h-open);
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    touch-action: pan-y;
+  }
+
+  /* Position + offset + height transition */
+  .card{
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: var(--card-w);
+    max-width: 420px;
+    height: var(--h-closed);  /* photo-only when inactive */
+    background: #fff;
+    border-radius: var(--radius);
+    box-shadow: 0 10px 28px rgba(15, 23, 42, .15);
+    transform: translate(-50%, -50%) translateX(calc(var(--off, 0) * var(--shift)));
+    transform-origin: center;
+    transition: transform .45s cubic-bezier(.2,.7,.2,1),
+                box-shadow .45s,
+                height .45s cubic-bezier(.2,.7,.2,1),
+                opacity .45s;
+    will-change: transform, height;
+    opacity: var(--opacity, 1);
+    overflow: hidden; /* hide panel when collapsed */
+  }
+  /* Presence selector so JS can toggle data-active with no value */
+  .card[data-active]{
+    height: var(--h-open); /* stretch down to show panel */
+    box-shadow: 0 16px 48px rgba(15, 23, 42, .22);
+  }
+
+  /* Inner wrapper scales gently based on distance from center */
+  .lift{
+    height: 100%;
+    display: grid;
+    grid-template-rows: auto 1fr;
+    border-radius: var(--radius);
+    overflow: hidden;
+    transform: scale(var(--scale, .9));
+    transition: transform .45s cubic-bezier(.22,.7,.26,1);
+    will-change: transform;
+  }
+  /* Subtle pop when the card becomes active */
+  .card[data-active] .lift{
+    animation: activePop .48s cubic-bezier(.2,.8,.2,1);
+  }
+  @keyframes activePop{
+    0%   { transform: scale(1); }
+    55%  { transform: scale(1.06); }
+    100% { transform: scale(1); }
+  }
+
+  .media{ position: relative; overflow: hidden; }
+  .media img{
+    width: 100%;
+    height: var(--img-h);
+    object-fit: cover;
+    display: block;
+  }
+
+  /* Hide badge until active (photo-only sides) */
+  .badge{
+    position: absolute;
+    bottom: 10px; left: 10px;
+    background: rgba(0,0,0,.55);
+    color: #fff;
+    font-size: .75rem;
+    padding: 4px 8px;
+    border-radius: 999px;
+    opacity: 0;
+    transition: opacity .25s;
+  }
+  .card[data-active] .badge{ opacity: 1; }
+
+  /* Info panel: appears only when active */
+  .panel{
+    padding: 0 16px;
+    max-height: 0;
+    opacity: 0;
+    transition: max-height .45s cubic-bezier(.2,.7,.2,1),
+                opacity .35s ease,
+                padding .35s ease;
+  }
+  .card[data-active] .panel{
+    padding: 12px 16px 16px;
+    max-height: var(--panel-open);
+    opacity: 1;
+  }
+
+  .name{ margin: 6px 0 2px; font-size: 1.08rem; font-weight: 700; }
+  .role{ color: var(--muted); font-size: .92rem; }
+  .desc{ color: #475569; line-height: 1.45; margin: 8px 0 0; }
+
+  /* Purple 3D balls (close to cards) */
+  .dots{
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    margin: 8px auto 0;
+  }
+  .dot{
+    width: 18px; height: 18px; border-radius: 50%;
+    border: none; padding: 0; cursor: pointer;
+    background:
+      radial-gradient(120% 120% at 28% 28%, rgba(255,255,255,.95) 0 14%, rgba(255,255,255,.35) 14% 28%, rgba(255,255,255,0) 28%),
+      radial-gradient(100% 100% at 60% 60%, var(--ball-light) 0%, var(--ball-mid) 70%, var(--ball-dark) 100%);
+    box-shadow:
+      inset 0 1px 2px rgba(255,255,255,.6),
+      inset 0 -4px 6px rgba(0,0,0,.35),
+      0 3px 10px rgba(15,23,42,.25);
+    transition: transform .25s ease, box-shadow .25s ease, background .25s ease, opacity .25s ease;
+  }
+  .dot[aria-current="true"]{
+    background:
+      radial-gradient(120% 120% at 28% 28%, rgba(255,255,255,.98) 0 14%, rgba(255,255,255,.45) 14% 28%, rgba(255,255,255,0) 28%),
+      radial-gradient(100% 100% at 60% 60%, #f1e9ff 0%, var(--accent) 55%, #4c1d95 100%);
+    box-shadow:
+      inset 0 2px 3px rgba(255,255,255,.7),
+      inset 0 -6px 10px rgba(0,0,0,.4),
+      0 8px 16px rgba(124,58,237,.40),
+      0 4px 14px rgba(0,0,0,.2);
+    transform: translateY(-2px) scale(1.1);
+  }
+  .dot:focus-visible{ outline: 2px solid #334155; outline-offset: 2px; }
+
+  /* Disable transitions during drag for perfect tracking */
+  .dragging .card, .dragging .lift, .dragging .panel { transition: none !important; }
+
+  @media (prefers-reduced-motion: reduce){
+    .card, .lift, .panel, .dot { transition: none; animation: none !important; }
+  }
+</style>
+</head>
+<body>
+  <section class="wrap">
+    <h1 class="title">features</h1>
+
+    <div class="stage" id="stage" aria-label="Card carousel">
+      <!-- 8 cards -->
+      <article class="card" data-active>
+        <div class="lift">
+          <div class="media">
+            <img src="time managment.png"/>
+            <span class="badge"># feature_01</span>
+          </div>
+          <div class="panel">
+            <h3 class="name">time managment</h3>
+            <p class="desc">Brevity helps students organize study time with timers, goals, and schedules.
+It reduces wasted hours and makes learning more focused and productive.</p>
+          </div>
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="lift">
+          <div class="media">
+            <img src="Untitled design (30) (Edited).png"/>
+            <span class="badge"># feature_02</span>
+          </div>
+          <div class="panel">
+            <h3 class="name">Organized Notes</h3>
+            <p class="desc">Keep all your notes, summaries, and flashcards neatly organized for easy access anytime.</p>
+          </div>
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="lift">
+          <div class="media">
+            <img src="team.png" />
+            <span class="badge"># feature_03</span>
+          </div>
+          <div class="panel">
+            <h3 class="name">Group Study</h3>
+            <p class="desc">Share your flashcards, summaries, and notes with classmates in just a few clicks. Study groups can collaborate, exchange knowledge, and make learning interactive and stress-free.</p>
+          </div>
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="lift">
+          <div class="media">
+            <img src="Untitled design (29) (Edited) (Edited).png" />
+            <span class="badge">#feature_04</span>
+          </div>
+          <div class="panel">
+            <h3 class="name">Smart Reminders</h3>
+            <p class="desc">Receive timely reminders for pending tasks, study sessions, and upcoming quizzes to stay on track.</p>
+          </div>
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="lift">
+          <div class="media">
+            <img src="Untitled design (13) (Edited).png" />
+            <span class="badge"># feature_05</span>
+          </div>
+          <div class="panel">
+            <h3 class="name">Smart Quizzes</h3>
+            <p class="desc">Brevity creates quizzes from your notes or flashcards.
+Get instant feedback to learn faster and strengthen weak areas.</p>
+          </div>
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="lift">
+          <div class="media">
+            <img src="Untitled design (28) (Edited).png" />
+            <span class="badge"># feature_06</span>
+          </div>
+          <div class="panel">
+            <h3 class="name">AI Flashcards</h3>
+            <p class="desc">Brevity instantly turns notes into flashcards for quick revision.
+            They’re easy to review, organize by subject, and customize to your needs.</p>
+          </div>
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="lift">
+          <div class="media">
+            <img src="Progress Tracking.png" />
+            <span class="badge"># feature_07</span>
+          </div>
+          <div class="panel">
+            <h3 class="name">Progress Tracking</h3>
+            <p class="desc">Brevity tracks your study goals, time, and progress with simple visuals.
+It keeps you motivated by showing streaks, achievements, and areas to improve.</p>
+          </div>
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="lift">
+          <div class="media">
+            <img src="Quik summarize.png" />
+            <span class="badge"># feature_08</span>
+          </div>
+          <div class="panel">
+            <h3 class="name">Quick Summaries</h3>
+            <p class="desc">Brevity turns long lessons and notes into short, clear summaries.
+This makes revision faster, easier, and helps you remember key points in less time.</p>
+          </div>
+        </div>
+      </article>
+    </div>
+
+    <!-- Purple 3D balls (near the cards) -->
+    <div class="dots" id="dots" aria-label="Slide indicators" role="tablist"></div>
+  </section>
+
+<script>
+  // Photo-only sides; center unfolds. Only left/right neighbors stay visible.
+  (function () {
+    const stage = document.getElementById('stage');
+    const cards = Array.from(stage.querySelectorAll('.card'));
+    const lifts = cards.map(c => c.querySelector('.lift'));
+    const dotsWrap = document.getElementById('dots');
+    const N = cards.length;
+
+    let iActive = 0;
+    let dragDelta = 0;
+    let dragging = false;
+    let autoplay = null;
+    const AUTOPLAY_MS = 3200;
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    // Build purple 3D balls
+    const dots = cards.map((_, i) => {
+      const d = document.createElement('button');
+      d.className = 'dot';
+      d.type = 'button';
+      d.setAttribute('role', 'tab');
+      d.setAttribute('aria-label', `Go to card ${i + 1}`);
+      d.addEventListener('click', () => { go(i); restartAutoplay(); });
+      dotsWrap.appendChild(d);
+      return d;
+    });
+
+    // Tap a card to center it
+    cards.forEach((card, i) => {
+      card.addEventListener('click', () => { go(i); restartAutoplay(); });
+    });
+
+    function render(fraction = 0){
+      const center = iActive + fraction;
+
+      cards.forEach((card, i) => {
+        const off = i - center;              // fractional distance from current center
+        const abs = Math.abs(off);
+        const isNeighbor = abs <= 1.1;       // keep only two side photos visible
+        const scale = 1 - Math.min(abs * 0.14, 0.36);
+
+        card.style.setProperty('--off', off);
+        card.style.setProperty('--opacity', isNeighbor || i === iActive ? 1 : 0);
+        card.style.zIndex = String(100 - Math.round(abs * 10));
+        lifts[i].style.setProperty('--scale', scale.toFixed(3));
+
+        // Set presence attribute for CSS [data-active]
+        if (i === iActive) card.setAttribute('data-active', '');
+        else card.removeAttribute('data-active');
+      });
+
+      dots.forEach((d, k) => d.setAttribute('aria-current', k === iActive ? 'true' : 'false'));
+    }
+
+    function go(n){
+      const next = ((n % N) + N) % N;
+      iActive = next;
+      dragDelta = 0;
+      stage.classList.remove('dragging');
+      render(0);
+    }
+    const next = () => go(iActive + 1);
+    const prev = () => go(iActive - 1);
+
+    function startAutoplay(){
+      if (reduceMotion || AUTOPLAY_MS <= 0) return;
+      stopAutoplay();
+      autoplay = setInterval(next, AUTOPLAY_MS);
+    }
+    function stopAutoplay(){
+      if (autoplay) clearInterval(autoplay);
+      autoplay = null;
+    }
+    const restartAutoplay = () => { stopAutoplay(); startAutoplay(); };
+
+    // Drag gestures
+    let startX = 0, dx = 0, activePointer = null, shiftPx = null;
+    function recalcShift(){
+      const w = cards[0].getBoundingClientRect().width;
+      shiftPx = w * 0.78; // must match --shift
+    }
+    recalcShift();
+    window.addEventListener('resize', recalcShift);
+
+    stage.addEventListener('pointerdown', (e) => {
+      activePointer = e.pointerId;
+      startX = e.clientX;
+      dx = 0;
+      stage.setPointerCapture(activePointer);
+      dragging = true;
+      stage.classList.add('dragging');
+      stopAutoplay();
+    });
+
+    stage.addEventListener('pointermove', (e) => {
+      if (!dragging || activePointer !== e.pointerId) return;
+      dx = e.clientX - startX;
+      if (!shiftPx) recalcShift();
+      dragDelta = Math.max(-1, Math.min(1, -dx / shiftPx)); // left swipe -> positive
+      render(dragDelta);
+    });
+
+    function endSwipe(e){
+      if (activePointer !== e.pointerId) return;
+      dragging = false;
+      stage.classList.remove('dragging');
+
+      const THRESH = 0.28; // fraction of card shift
+      if (dragDelta > THRESH) next();
+      else if (dragDelta < -THRESH) prev();
+      else go(iActive); // snap back
+
+      dragDelta = 0;
+      startAutoplay();
+      activePointer = null;
+    }
+    stage.addEventListener('pointerup', endSwipe);
+    stage.addEventListener('pointercancel', endSwipe);
+
+    // Keyboard (desktop testing)
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight') { stopAutoplay(); next(); startAutoplay(); }
+      if (e.key === 'ArrowLeft')  { stopAutoplay(); prev(); startAutoplay(); }
+    });
+
+    // Init
+    render(0);
+    startAutoplay();
+    window.addEventListener('visibilitychange', () => {
+      if (document.hidden) stopAutoplay(); else startAutoplay();
+    });
+  })();
+</script>
+</body>
+</html>
